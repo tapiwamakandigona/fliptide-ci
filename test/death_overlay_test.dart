@@ -65,6 +65,8 @@ void main() {
     final hud = (tester.widget<Text>(find.byKey(const Key('hud-pct'))).data)!;
     final overlayTitle = tester.widget<Text>(find.descendant(of: find.byKey(const Key('death-card')), matching: find.byType(Text)).first).data!;
     expect(overlayTitle, hud);
+    final record = tester.widget<Text>(find.byKey(const Key('course-best')));
+    expect(record.data, 'best $hud');
   });
 
   test('percentOf is one rule: floor', () {

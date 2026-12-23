@@ -772,7 +772,7 @@ class _PlayScreenState extends State<PlayScreen>
             onRestore: _restoreTap,
             checkpointPct: () => (game.checkpoints.frac * 100).round(),
             busy: _busy,
-            best: _rec?.best ?? 0,
+            best: () => _rec?.best ?? 0,
             seconds: nominalSeconds(_gen!.course),
           ),
           if (widget.perf)
@@ -896,7 +896,8 @@ class _Hud extends StatelessWidget {
   /// Cross-promo footer on the start card (title-like surface only, 05b).
   final bool showPromo;
   final bool busy;
-  final double best;
+  // A run can update its record without rebuilding the surrounding screen.
+  final double Function() best;
   final double seconds;
   final VoidCallback onMenu;
   final VoidCallback? onNext;
@@ -956,7 +957,9 @@ class _Hud extends StatelessWidget {
                             children: [
                               Container(height: 10, color: Palette.corridor),
                               AnimatedFractionallySizedBox(
-                                duration: Duration(milliseconds: m == 0 ? 0 : 120),
+                                duration: Duration(
+                                  milliseconds: m == 0 ? 0 : 120,
+                                ),
                                 curve: Curves.easeOut,
                                 alignment: Alignment.centerLeft,
                                 widthFactor: (m / target).clamp(0.0, 1.0),
@@ -965,8 +968,14 @@ class _Hud extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
                                       colors: past
-                                          ? const [Palette.finish, Palette.finish]
-                                          : const [Palette.playerDark, Palette.player],
+                                          ? const [
+                                              Palette.finish,
+                                              Palette.finish,
+                                            ]
+                                          : const [
+                                              Palette.playerDark,
+                                              Palette.player,
+                                            ],
                                     ),
                                   ),
                                 ),
@@ -978,42 +987,47 @@ class _Hud extends StatelessWidget {
                     ),
                   )
                 else
-                Expanded(
-                  flex: 2,
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: progress,
-                    builder: (_, p, _) => ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Stack(
-                        children: [
-                          Container(height: 10, color: Palette.corridor),
-                          FractionallySizedBox(
-                            widthFactor: best.clamp(0, 1),
-                            child: Container(
-                              height: 10,
-                              color: Palette.slabEdge,
+                  Expanded(
+                    flex: 2,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: progress,
+                      builder: (_, p, _) => ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Stack(
+                          children: [
+                            Container(height: 10, color: Palette.corridor),
+                            FractionallySizedBox(
+                              widthFactor: best().clamp(0, 1),
+                              child: Container(
+                                height: 10,
+                                color: Palette.slabEdge,
+                              ),
                             ),
-                          ),
-                          // The fill eases towards the sim value so restarts snap back and progress glides.
-                          AnimatedFractionallySizedBox(
-                            duration: Duration(milliseconds: p == 0 ? 0 : 120),
-                            curve: Curves.easeOut,
-                            alignment: Alignment.centerLeft,
-                            widthFactor: p.clamp(0, 1),
-                            child: Container(
-                              height: 10,
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [Palette.playerDark, Palette.player],
+                            // The fill eases towards the sim value so restarts snap back and progress glides.
+                            AnimatedFractionallySizedBox(
+                              duration: Duration(
+                                milliseconds: p == 0 ? 0 : 120,
+                              ),
+                              curve: Curves.easeOut,
+                              alignment: Alignment.centerLeft,
+                              widthFactor: p.clamp(0, 1),
+                              child: Container(
+                                height: 10,
+                                decoration: const BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      Palette.playerDark,
+                                      Palette.player,
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 const SizedBox(width: 14),
                 if (deep && depth != null)
                   ValueListenableBuilder<int>(
@@ -1067,7 +1081,11 @@ class _Hud extends StatelessWidget {
                   child: ValueListenableBuilder<int>(
                     valueListenable: attempts,
                     builder: (_, a, _) => Text(
-                      ft(context, deep ? 'dive {number}' : 'attempt {number}', args: {'number': a}),
+                      ft(
+                        context,
+                        deep ? 'dive {number}' : 'attempt {number}',
+                        args: {'number': a},
+                      ),
                       style: _dim,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1170,6 +1188,9 @@ class _Hud extends StatelessWidget {
                     final card = _Card(
                       key: const Key('death-card'),
                       title: won ? ft(context, 'CLEARED') : '${lastPct.value}%',
+                      record: won
+                          ? null
+                          : '${ft(context, 'best')} ${percentOf(best())}%',
                       line: won
                           ? (onNext != null
                                 ? ft(
@@ -1244,7 +1265,8 @@ class _Hud extends StatelessWidget {
                                             context,
                                             deep
                                                 ? 'Every dive is a new corridor. It gets harder the deeper you go.'
-                                                : (levelStory ?? 'Follow the current.'),
+                                                : (levelStory ??
+                                                      'Follow the current.'),
                                           ),
                                           key: const Key('campaign-story'),
                                           textAlign: TextAlign.center,
@@ -1434,12 +1456,14 @@ class _Card extends StatelessWidget {
     super.key,
     required this.title,
     required this.line,
+    this.record,
     this.accent = Palette.text,
     this.titleSize = 72,
     this.stars,
   });
   final String title;
   final String line;
+  final String? record;
   final Color accent;
   final double titleSize;
 
@@ -1474,6 +1498,47 @@ class _Card extends StatelessWidget {
             ),
           ),
         ),
+        if (record != null)
+          TweenAnimationBuilder<double>(
+            tween: Tween(
+              begin: MediaQuery.disableAnimationsOf(context) ? 1.0 : 0.0,
+              end: 1.0,
+            ),
+            duration: const Duration(milliseconds: 240),
+            builder: (context, t, child) =>
+                Transform.scale(scale: .9 + t * .1, child: child),
+            child: Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Palette.slab, Palette.corridorDeep],
+                ),
+                border: Border.all(color: Palette.playerDark),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.emoji_events_rounded,
+                    color: Palette.player,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    record!,
+                    key: const Key('course-best'),
+                    style: const TextStyle(
+                      color: Palette.player,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (stars != null) ...[
           const SizedBox(height: 8),
           StarRow(

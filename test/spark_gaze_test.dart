@@ -96,7 +96,7 @@ void main() {
   });
 
   test('the creature draw path allocates no Paint objects per call', () {
-    final src = File('lib/game/flip_game.dart').readAsStringSync();
+    final src = File('lib/game/flip_game.dart').readAsStringSync().replaceAll('\r\n', '\n');
     final start = src.indexOf('void _drawCreature(');
     expect(start, greaterThan(0));
     // The method ends at its closing brace at class-member indent.
