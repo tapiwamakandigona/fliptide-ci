@@ -4,6 +4,15 @@
     "push": {
       "branches": [
         "build/godot-20261229"
+      ],
+      "paths": [
+        "payload/**",
+        "build.json",
+        "ci/build-android.sh",
+        "ci/build-ios.sh",
+        "ci/decrypt.sh",
+        "ci/install-godot*.sh",
+        "ci/payload.py"
       ]
     },
     "workflow_dispatch": {}

@@ -1,5 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
+XCODE="$(python3 - <<'PY'
+import glob,plistlib,re
+from pathlib import Path
+choices=[]
+for p in glob.glob("/Applications/Xcode*.app"):
+    try:
+        v=plistlib.loads((Path(p)/"Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
+        n=tuple(int(x) for x in re.findall(r"\d+",v))
+        if n and n[0]>=26: choices.append((n,p))
+    except (OSError,KeyError,ValueError): pass
+assert choices, "Godot 4.8 requires an installed Xcode 26+ SDK for this iOS build."
+print(max(choices)[1])
+PY
+)"
+sudo xcode-select --switch "$XCODE/Contents/Developer"
+xcodebuild -version
+xcrun --sdk iphoneos --show-sdk-version
 case "$(uname -m)" in
   arm64) arch=arm64;;
   x86_64) arch=x86_64;;
