@@ -1,0 +1,142 @@
+{
+  "name": "Encrypted Fliptide Godot builds",
+  "on": {
+    "push": {
+      "branches": [
+        "build/godot-20261229"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "fliptide-${{ github.ref }}",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "android": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "env": {
+        "EXPECTED_CERT_SHA256": "39cdb292e19291fa044c8bd39396369dfa7cc43cbef07ee7fd3f15880b833a43",
+        "EXPECTED_PACKAGE": "com.tsorostudios.fliptide",
+        "EXPECTED_ABIS": "armeabi-v7a,arm64-v8a,x86_64"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-java@v4",
+          "with": {
+            "distribution": "temurin",
+            "java-version": "17"
+          }
+        },
+        {
+          "name": "Install public build tools",
+          "run": "bash ci/install-godot.sh"
+        },
+        {
+          "name": "Privately build and verify android",
+          "shell": "bash",
+          "env": {
+            "UPLOAD_KEYSTORE_B64": "${{ secrets.UPLOAD_KEYSTORE_B64 }}",
+            "KEY_PROPERTIES_B64": "${{ secrets.KEY_PROPERTIES_B64 }}"
+          },
+          "run": "set -euo pipefail\nexport PATH=\"/opt/homebrew/opt/openssl@3/bin:/usr/local/opt/openssl@3/bin:$PATH\"\nmkdir -p diagnostics\nset +e\nbash ci/build-android.sh > \"$RUNNER_TEMP/private-build.log\" 2>&1\nstatus=$?\nset -e\nopenssl cms -encrypt -binary -aes-256-cbc -in \"$RUNNER_TEMP/private-build.log\" -outform DER -out diagnostics/android.log.cms ci/diagnostics-transport-cert.pem\nrm -f \"$RUNNER_TEMP/private-build.log\"\nstage=\"$(cat \"$RUNNER_TEMP/fliptide-stage\" 2>/dev/null || echo initialization)\"\necho \"Build stage: $stage\"\nif [ \"$status\" -ne 0 ]; then\n  echo \"::error::Private build failed; encrypted diagnostics saved.\"\n  exit \"$status\"\nfi\ncat deliverables/*.json deliverables/*.sha256\n"
+        },
+        {
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "fliptide-android-verified",
+            "path": "deliverables/*",
+            "if-no-files-found": "error",
+            "retention-days": 14
+          }
+        },
+        {
+          "uses": "actions/upload-artifact@v4",
+          "if": "always()",
+          "with": {
+            "name": "fliptide-android-private-diagnostics",
+            "path": "diagnostics/*.cms",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        },
+        {
+          "name": "Remove private logs",
+          "if": "always()",
+          "run": "rm -f \"$RUNNER_TEMP/private-build.log\" \"$RUNNER_TEMP/fliptide-stage\""
+        }
+      ]
+    },
+    "ios": {
+      "runs-on": "macos-15",
+      "timeout-minutes": 60,
+      "env": {
+        "EXPECTED_CERT_SHA256": "39cdb292e19291fa044c8bd39396369dfa7cc43cbef07ee7fd3f15880b833a43",
+        "EXPECTED_PACKAGE": "com.tsorostudios.fliptide",
+        "EXPECTED_ABIS": "armeabi-v7a,arm64-v8a,x86_64"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-java@v4",
+          "with": {
+            "distribution": "temurin",
+            "java-version": "17"
+          }
+        },
+        {
+          "name": "Install public build tools",
+          "run": "bash ci/install-godot-ios.sh"
+        },
+        {
+          "name": "Privately build and verify ios",
+          "shell": "bash",
+          "env": {
+            "UPLOAD_KEYSTORE_B64": "${{ secrets.UPLOAD_KEYSTORE_B64 }}",
+            "KEY_PROPERTIES_B64": "${{ secrets.KEY_PROPERTIES_B64 }}"
+          },
+          "run": "set -euo pipefail\nexport PATH=\"/opt/homebrew/opt/openssl@3/bin:/usr/local/opt/openssl@3/bin:$PATH\"\nmkdir -p diagnostics\nset +e\nbash ci/build-ios.sh > \"$RUNNER_TEMP/private-build.log\" 2>&1\nstatus=$?\nset -e\nopenssl cms -encrypt -binary -aes-256-cbc -in \"$RUNNER_TEMP/private-build.log\" -outform DER -out diagnostics/ios.log.cms ci/diagnostics-transport-cert.pem\nrm -f \"$RUNNER_TEMP/private-build.log\"\nstage=\"$(cat \"$RUNNER_TEMP/fliptide-stage\" 2>/dev/null || echo initialization)\"\necho \"Build stage: $stage\"\nif [ \"$status\" -ne 0 ]; then\n  echo \"::error::Private build failed; encrypted diagnostics saved.\"\n  exit \"$status\"\nfi\ncat deliverables/*.json deliverables/*.sha256\n"
+        },
+        {
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "fliptide-ios-verified",
+            "path": "deliverables/*",
+            "if-no-files-found": "error",
+            "retention-days": 14
+          }
+        },
+        {
+          "uses": "actions/upload-artifact@v4",
+          "if": "always()",
+          "with": {
+            "name": "fliptide-ios-private-diagnostics",
+            "path": "diagnostics/*.cms",
+            "if-no-files-found": "ignore",
+            "retention-days": 7
+          }
+        },
+        {
+          "name": "Remove private logs",
+          "if": "always()",
+          "run": "rm -f \"$RUNNER_TEMP/private-build.log\" \"$RUNNER_TEMP/fliptide-stage\""
+        }
+      ]
+    }
+  }
+}
